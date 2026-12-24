@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KRASH PROJECT // Tactical Aim Telemetry</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700;800&family=Orbitron:wght@700;800;900&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css?v=bw_ads_speed3" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-logo-wrap" aria-hidden="true">
+        <img class="brand-logo logo-main" src="assets/kp-logo.jpg" alt="KRASH PROJECT Logo" />
+      </div>
+      <div class="brand-copy">
+        <div class="brand-title-row">
+          <h1 class="glitch-text" data-text="KRASH PROJECT">KRASH PROJECT</h1>
+          <span id="engineBadge" class="engine-badge">BROWSER CV</span>
+        </div>
+        <div class="chevron-subbar">
+          <span class="chevron-bar" aria-hidden="true"></span>
+          <p class="subtitle">TACTICAL AIM TELEMETRY</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="topbar-actions">
+      <select id="gamePresetSelect" class="select-preset" aria-label="Game baseline preset"></select>
+      <label class="btn btn-primary" for="videoInput">
+        <span>Upload Clip</span>
+        <input id="videoInput" type="file" accept="video/mp4,video/webm,video/quicktime,video/*" hidden />
+      </label>
+      <button id="demoBtn" class="btn btn-ghost" type="button">Run Demo Clip</button>
+      <button id="analyzeBtn" class="btn btn-accent" type="button" disabled>Analyze Clip</button>
+      <button id="exportCardBtn" class="btn btn-ghost" type="button" disabled>Export Stats Card (PNG)</button>
+      <button id="exportJsonBtn" class="btn btn-ghost" type="button" disabled>Export JSON</button>
+    </div>
+  </header>
+
+  <div class="paper-fineprint" role="note" aria-label="Scientific basis">
+    <span>METHODOLOGY BASIS:</span>
+    First &amp; foremost grounded in <strong>Rogers, Trotter, Johnson, Desbrow &amp; King (2024)</strong>,
+    <em>&ldquo;KovaaK&rsquo;s aim trainer as a reliable metrics platform for assessing shooting proficiency in esports players: a pilot study&rdquo;</em> —
+    <em>Frontiers in Sports and Active Living</em> 6:1309991
+    (<a href="https://doi.org/10.3389/fspor.2024.1309991" target="_blank" rel="noopener noreferrer">DOI: 10.3389/fspor.2024.1309991</a>)
+  </div>
+
+  <main class="workspace">
+    <!-- LEFT COLUMN: VIDEO STAGE, TIMELINE & FRAME MARKERS -->
+    <section class="stage-column">
+      <div id="dropZone" class="video-shell" tabindex="0" aria-label="Video drop zone">
+        <video id="clipVideo" playsinline preload="metadata" crossorigin="anonymous"></video>
+        <canvas id="overlayCanvas"></canvas>
+
+        <!-- Empty state -->
+        <div id="emptyState" class="empty-state">
+          <h2 class="glitch-text" data-text="LOAD COMBAT FOOTAGE">LOAD COMBAT FOOTAGE</h2>
+          <p>MP4, WebM, or MOV — 100% local hardware-accelerated optical flow. Zero cloud upload.</p>
+          <div class="empty-actions">
+            <label class="btn btn-primary" for="videoInput">Select Video File</label>
+            <button id="demoBtnInline" class="btn btn-ghost" type="button">Run Synthetic Range Demo</button>
+          </div>
+          <p class="empty-hint">Measures normalized 60/120 FPS aim velocity, flicks, over/underflick, tracking, ADS centering, DSP bullets-only audio, and Rogers et al. (2024) 95% CI reliability.</p>
+        </div>
+
+        <!-- Analysis Progress Overlay -->
+        <div id="progressOverlay" class="progress-overlay hidden" role="status" aria-live="polite">
+          <div class="progress-card">
+            <div class="progress-head">
+              <span id="progressLabel">Analyzing frames...</span>
+              <span id="progressPct">0%</span>
+            </div>
+            <div class="progress-track">
+              <div id="progressBar" class="progress-bar"></div>
+            </div>
+            <div class="progress-foot">
+              <p id="progressDetail" class="progress-detail">Extracting camera optical flow, motion bursts &amp; audio transients</p>
+              <button id="cancelAnalyzeBtn" class="btn btn-xs btn-ghost" type="button">Cancel</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Live Reticle Zoom Loupe -->
+        <div id="loupeBox" class="loupe-box hidden">
+          <div class="loupe-label">4× RETICLE LOUPE</div>
+          <canvas id="loupeCanvas" width="144" height="144"></canvas>
+        </div>
+      </div>
+
+      <!-- Playback + Frame Stepper Controls -->
+      <div class="transport-bar">
+        <div class="transport-left">
+          <button id="playPauseBtn" class="btn btn-sm btn-primary" type="button" disabled>Play</button>
+          <button id="stepBackBtn" class="btn btn-sm btn-ghost" type="button" disabled title="Previous Frame (Left Arrow)">-1f</button>
+          <button id="stepFwdBtn" class="btn btn-sm btn-ghost" type="button" disabled title="Next Frame (Right Arrow)">+1f</button>
+          <select id="speedSelect" class="select-sm" aria-label="Playback speed" disabled>
+            <option value="0.1">0.1× (Forensic)</option>
+            <option value="0.25">0.25×</option>
+            <option value="0.5">0.5×</option>
+            <option value="1" selected>1.0×</option>
+          </select>
+          <select id="fpsSelect" class="select-sm" aria-label="Clip FPS assumption">
+            <option value="30">30 FPS</option>
+            <option value="60" selected>60 FPS</option>
+            <option value="120">120 FPS</option>
+          </select>
+          <select id="scanRateSelect" class="select-sm" aria-label="Optical flow scan rate" title="Native matches your clip's full 60/120 FPS frame-by-frame">
+            <option value="native" selected>Rate: Native FPS (Exact)</option>
+            <option value="30">Rate: 30 FPS (Faster)</option>
+          </select>
+          <select id="scanModeSelect" class="select-sm" aria-label="Analysis scan mode" title="All Alive Fights scans every gunfight in the entire video with a 5s pre-roll buffer">
+            <option value="auto" selected>Scan: All Alive Fights (-5s Pre-Roll)</option>
+            <option value="full">Scan: Entire Video (Every Frame)</option>
+            <option value="window15">Scan: 15s Around Playhead</option>
+            <option value="range">Scan: Custom In/Out Range (I / O)</option>
+          </select>
+          <button id="setInBtn" class="btn btn-xs btn-ghost" type="button" disabled title="Set Range Start (Key I)">[I] In</button>
+          <button id="setOutBtn" class="btn btn-xs btn-ghost" type="button" disabled title="Set Range End (Key O)">[O] Out</button>
+          <button id="lockPovBtn" class="btn btn-xs btn-accent" type="button" disabled title="Capture your Alive HUD &amp; Crosshair on the current frame so spectating/death/killcams are auto-excluded (Key P)">[P] Lock My POV</button>
+        </div>
+
+        <div class="timecode">
+          <span id="timeDisplay">00:00.000</span>
+          <span class="time-sep">/</span>
+          <span id="durationDisplay">00:00.000</span>
+          <span id="frameDisplay" class="frame-badge">F 0</span>
+        </div>
+
+        <div class="transport-toggles">
+          <label class="toggle-chip" title="Automatically exclude spectating, death screen, killcam, and menu segments">
+            <input id="toggleSpecFilter" type="checkbox" checked />
+            <span>Skip Spec/Dead</span>
+          </label>
+          <label class="toggle-chip" title="DSP filter that separates broadband gunshot cracks from music bass, vocals, and rhythmic drum beats">
+            <input id="toggleMusicFilter" type="checkbox" checked />
+            <span>Filter Music</span>
+          </label>
+          <label class="toggle-chip">
+            <input id="toggleTrail" type="checkbox" checked />
+            <span>Aim Trail</span>
+          </label>
+          <label class="toggle-chip">
+            <input id="toggleLoupe" type="checkbox" checked />
+            <span>4× Loupe</span>
+          </label>
+          <label class="toggle-chip">
+            <input id="toggleMasks" type="checkbox" />
+            <span>CV Masks</span>
+          </label>
+          <label class="toggle-chip">
+            <input id="toggleGrid" type="checkbox" />
+            <span>Head-Line</span>
+          </label>
+        </div>
+      </div>
+
+      <!-- Ingest Preflight Strip: Resolution, Frame Lock, Crosshair Detection & Game Preset Baseline -->
+      <div class="preflight-strip">
+        <div class="pf-item">
+          <span class="pf-label">Resolution / Norm</span>
+          <strong id="pfRes">—</strong>
+          <small id="pfResSub">Awaiting video</small>
+        </div>
+        <div class="pf-item">
+          <span class="pf-label">Framerate &amp; Lock</span>
+          <strong id="pfFps">—</strong>
+          <small id="pfFpsSub">Checking cadence</small>
+        </div>
+        <div class="pf-item">
+          <span class="pf-label">Crosshair Lock</span>
+          <strong id="pfCrosshair">—</strong>
+          <small id="pfCrosshairSub">Static variance scan</small>
+        </div>
+        <div class="pf-item">
+          <span class="pf-label">Baseline Preset</span>
+          <strong id="pfPreset">Titanfall 2</strong>
+          <small id="pfPresetSub">110° FOV • High-Speed Tracking</small>
+        </div>
+        <div class="pf-item">
+          <span class="pf-label">POV / Spectator Guard</span>
+          <strong id="pfPov">Auto Filter ON</strong>
+          <small id="pfPovSub">Press P on an Alive frame to lock your HUD</small>
+        </div>
+      </div>
+
+      <!-- Interactive Telemetry Waveform / Velocity Scrubber -->
+      <div class="panel timeline-panel">
+        <div class="panel-header">
+          <div>
+            <h3>Aim Velocity &amp; Shot Telemetry Timeline</h3>
+            <span class="panel-sub">Click anywhere to scrub • Red = Flick spikes • Cyan = Tracking • Gold ticks = Shots / Events</span>
+          </div>
+          <div class="legend-inline">
+            <span class="dot dot-flick"></span>Flick
+            <span class="dot dot-track"></span>Track
+            <span class="dot dot-shot"></span>Shot
+            <span class="dot dot-marker"></span>Marker
+          </div>
+        </div>
+        <canvas id="timelineCanvas" width="960" height="128"></canvas>
+        <div id="windowChips" class="window-chips"></div>
+      </div>
+
+      <!-- Precision Frame-by-Frame Engagement & Accuracy Tagger -->
+      <div class="panel marker-panel">
+        <div class="panel-header">
+          <div>
+            <h3>Precision Frame-Exact Breakdown <span class="badge-tag">KEYS 1–7</span></h3>
+            <span class="panel-sub">Step frame-by-frame to lock exact ms reaction time &amp; verified hit/headshot accuracy</span>
+          </div>
+          <button id="clearMarkersBtn" class="btn btn-xs btn-ghost" type="button">Reset Tags</button>
+        </div>
+
+        <div class="marker-controls">
+          <button class="marker-btn m-appear" data-marker="appear" type="button" disabled><kbd>1</kbd> Target Appears</button>
+          <button class="marker-btn m-react" data-marker="react" type="button" disabled><kbd>2</kbd> First Aim Move</button>
+          <button class="marker-btn m-fire" data-marker="fire" type="button" disabled><kbd>3</kbd> First Shot</button>
+          <button class="marker-btn m-kill" data-marker="kill" type="button" disabled><kbd>4</kbd> Kill / Elim</button>
+          <span class="marker-divider"></span>
+          <button class="marker-btn m-hit" data-marker="hit" type="button" disabled><kbd>5</kbd> Hit</button>
+          <button class="marker-btn m-hs" data-marker="headshot" type="button" disabled><kbd>6</kbd> Headshot</button>
+          <button class="marker-btn m-miss" data-marker="miss" type="button" disabled><kbd>7</kbd> Miss</button>
+        </div>
+
+        <div class="marker-readout">
+          <div class="mini-stat">
+            <span>Verified Reaction</span>
+            <strong id="manualReactionVal">—</strong>
+          </div>
+          <div class="mini-stat">
+            <span>Target Acquire</span>
+            <strong id="manualAcquireVal">—</strong>
+          </div>
+          <div class="mini-stat">
+            <span>Engagement TTK</span>
+            <strong id="manualTtkVal">—</strong>
+          </div>
+          <div class="mini-stat">
+            <span>Tagged Accuracy</span>
+            <strong id="manualAccVal">—</strong>
+          </div>
+          <div class="mini-stat">
+            <span>Headshot Rate</span>
+            <strong id="manualHsVal">—</strong>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- RIGHT COLUMN: GRADE, RADAR, METRICS & FORENSIC BREAKDOWN -->
+    <aside class="stats-column">
+      <!-- Overall Grade Card -->
+      <div class="panel grade-panel">
+        <div class="grade-ring" id="gradeRing">
+          <span class="grade-letter" id="gradeLetter">—</span>
+          <span class="grade-score" id="gradeScore">READY</span>
+        </div>
+        <div class="grade-meta">
+          <div class="clip-title-row">
+            <input id="playerNameInput" class="inline-input" type="text" value="KRASH" aria-label="Player handle" />
+            <input id="gameNameInput" class="inline-input game-input" type="text" value="FPS Clip" aria-label="Game name" />
+          </div>
+          <p id="verdictText" class="verdict-text">
+            Upload a clip or run the demo to compute optical-flow aim mechanics, flick velocity, smoothness, overshoot, and shot telemetry.
+          </p>
+          <div class="pill-row" id="tagPills">
+            <span class="pill">Awaiting Clip</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Primary KPI Grid -->
+      <div class="kpi-grid">
+        <article class="kpi-card">
+          <div class="kpi-top">
+            <span>Reaction Time</span>
+            <em id="reactionSource" class="kpi-tag">AUTO</em>
+          </div>
+          <strong id="kpiReaction">—</strong>
+          <small id="kpiReactionSub">Visual onset → flick/shot</small>
+        </article>
+
+        <article class="kpi-card">
+          <div class="kpi-top">
+            <span>Accuracy</span>
+            <em id="accSource" class="kpi-tag">EST</em>
+          </div>
+          <strong id="kpiAccuracy">—</strong>
+          <small id="kpiAccuracySub">On-target shot ratio</small>
+        </article>
+
+        <article class="kpi-card">
+          <div class="kpi-top">
+            <span>Tracking Smoothness</span>
+            <em class="kpi-tag">CV</em>
+          </div>
+          <strong id="kpiSmoothness">—</strong>
+          <small id="kpiSmoothnessSub">Low-jerk reticle control</small>
+        </article>
+
+        <article class="kpi-card">
+          <div class="kpi-top">
+            <span>Flick Peak Speed</span>
+            <em class="kpi-tag">PX/S</em>
+          </div>
+          <strong id="kpiFlickSpeed">—</strong>
+          <small id="kpiFlickSpeedSub">Fastest snap impulse</small>
+        </article>
+
+        <article class="kpi-card">
+          <div class="kpi-top">
+            <span>Micro-Settle Time</span>
+            <em class="kpi-tag">MS</em>
+          </div>
+          <strong id="kpiSettle">—</strong>
+          <small id="kpiSettleSub">Flick peak → locked aim</small>
+        </article>
+
+        <article class="kpi-card">
+          <div class="kpi-top">
+            <span>Overshoot Rate</span>
+            <em class="kpi-tag">CORR</em>
+          </div>
+          <strong id="kpiOvershoot">—</strong>
+          <small id="kpiOvershootSub">Post-flick counter-snaps</small>
+        </article>
+
+        <article class="kpi-card">
+          <div class="kpi-top">
+            <span>Crosshair Discipline</span>
+            <em class="kpi-tag">PLANE</em>
+          </div>
+          <strong id="kpiDiscipline">—</strong>
+          <small id="kpiDisciplineSub">Head-level plane stability</small>
+        </article>
+
+        <article class="kpi-card">
+          <div class="kpi-top">
+            <span>Detected Shots</span>
+            <em class="kpi-tag">AUD/FX</em>
+          </div>
+          <strong id="kpiShots">—</strong>
+          <small id="kpiShotsSub">Audio peaks + flash spikes</small>
+        </article>
+      </div>
+
+      <!-- Mechanics Spider Radar -->
+      <div class="panel radar-panel">
+        <div class="panel-header">
+          <h3>Mechanics Profile Radar</h3>
+          <span class="panel-sub">6-axis aim &amp; control signature</span>
+        </div>
+        <canvas id="radarCanvas" width="380" height="270"></canvas>
+      </div>
+
+      <!-- Forensic Human-Aim Curve Analysis -->
+      <div class="panel forensic-panel">
+        <div class="panel-header">
+          <h3>Forensic Aim Curve Check</h3>
+          <span id="forensicBadge" class="badge-tag">IDLE</span>
+        </div>
+        <p id="forensicSummary" class="forensic-summary">
+          Measures acceleration/deceleration bell-curve naturalness, micro-jitter floor, and stop-snap symmetry across every flick.
+        </p>
+        <div class="forensic-bars">
+          <div class="f-row">
+            <span>Human Accel Curve</span>
+            <div class="f-track"><div id="fCurveBar" class="f-fill"></div></div>
+            <strong id="fCurveVal">—</strong>
+          </div>
+          <div class="f-row">
+            <span>Recoil Control</span>
+            <div class="f-track"><div id="fRecoilBar" class="f-fill"></div></div>
+            <strong id="fRecoilVal">—</strong>
+          </div>
+          <div class="f-row">
+            <span>Target Switching</span>
+            <div class="f-track"><div id="fSwitchBar" class="f-fill"></div></div>
+            <strong id="fSwitchVal">—</strong>
+          </div>
+        </div>
+      </div>
+
+      <!-- Detected Key Moments Log -->
+      <div class="panel events-panel">
+        <div class="panel-header">
+          <h3>Detected Flicks &amp; Events</h3>
+          <span id="eventCount" class="panel-sub">0 events</span>
+        </div>
+        <ul id="eventList" class="event-list">
+          <li class="event-empty">Run analysis to populate timestamped flicks, overshoots, and shot bursts.</li>
+        </ul>
+      </div>
+    </aside>
+  </main>
+
+  <!-- FULL-WIDTH 16-POINT PRO AIM DIAGNOSTICS MATRIX -->
+  <section class="pro-diagnostics">
+    <div class="pro-header">
+      <div>
+        <h2>16-POINT PRO AIM DIAGNOSTICS <span class="badge-tag">UNIVERSAL UNBIASED STANDARD</span></h2>
+        <p class="panel-sub">Every core aim mechanic measured directly from normalized optical flow, audio ballistics, zoom divergence &amp; chronological drift</p>
+      </div>
+      <div class="edpi-bar">
+        <label class="edpi-field">
+          <span>DPI</span>
+          <input id="dpiInput" type="number" min="100" max="32000" step="50" value="800" />
+        </label>
+        <label class="edpi-field">
+          <span>Sens</span>
+          <input id="sensInput" type="number" min="0.01" max="50" step="0.05" value="1.0" />
+        </label>
+        <div class="edpi-badge" id="edpiReadout">eDPI: 800</div>
+      </div>
+    </div>
+
+    <div class="diag-grid">
+      <!-- 1. Flicking & Target Switching -->
+      <article class="diag-card">
+        <div class="diag-top"><span>1. Flicking &amp; Target Switching</span><em class="kpi-tag">FLICK</em></div>
+        <strong id="dFlickSwitch">—</strong>
+        <small id="dFlickSwitchSub">Peak snap speed, transfer gap &amp; multi-switches</small>
+      </article>
+
+      <!-- 2. Tracking -->
+      <article class="diag-card">
+        <div class="diag-top"><span>2. Tracking (Smooth vs Reactive)</span><em class="kpi-tag">TRACK</em></div>
+        <strong id="dTracking">—</strong>
+        <small id="dTrackingSub">Sustained low-jerk tracking vs fast strafe changes</small>
+      </article>
+
+      <!-- 3. Micro-Adjustments -->
+      <article class="diag-card">
+        <div class="diag-top"><span>3. Micro-Adjustments</span><em class="kpi-tag">&lt; 3°</em></div>
+        <strong id="dMicroAdj">—</strong>
+        <small id="dMicroAdjSub">Fine precision corrections right before firing</small>
+      </article>
+
+      <!-- 4. Click Timing -->
+      <article class="diag-card">
+        <div class="diag-top"><span>4. Click Timing</span><em class="kpi-tag">SYNC</em></div>
+        <strong id="dClickTiming">—</strong>
+        <small id="dClickTimingSub">Shots fired on settled stop vs early/late drag</small>
+      </article>
+
+      <!-- 5. Overflicking vs Underflicking -->
+      <article class="diag-card">
+        <div class="diag-top"><span>5. Overflick vs Underflick</span><em class="kpi-tag">STOP</em></div>
+        <strong id="dOverUnder">—</strong>
+        <div class="tri-bar" aria-hidden="true">
+          <div id="triClean" class="tri-clean"></div>
+          <div id="triOver" class="tri-over"></div>
+          <div id="triUnder" class="tri-under"></div>
+        </div>
+        <small id="dOverUnderSub">Clean stops • Over-snaps • Short underflicks</small>
+      </article>
+
+      <!-- 6. Directional Bias -->
+      <article class="diag-card">
+        <div class="diag-top"><span>6. Directional Bias (L / R / V)</span><em class="kpi-tag">AXIS</em></div>
+        <strong id="dDirBias">—</strong>
+        <small id="dDirBiasSub">Left vs Right flick speed &amp; stop balance</small>
+      </article>
+
+      <!-- 7. Recoil Control & Spray Patterns -->
+      <article class="diag-card">
+        <div class="diag-top"><span>7. Recoil &amp; Spray Patterns</span><em class="kpi-tag">SPRAY</em></div>
+        <strong id="dRecoilSpray">—</strong>
+        <small id="dRecoilSpraySub">Vertical climb compensation &amp; horizontal sway</small>
+      </article>
+
+      <!-- 8. Target Reading & Reaction Time -->
+      <article class="diag-card">
+        <div class="diag-top"><span>8. Target Reading &amp; Reaction</span><em class="kpi-tag">MS</em></div>
+        <strong id="dReactionRead">—</strong>
+        <small id="dReactionReadSub">Visual onset to initial aim response</small>
+      </article>
+
+      <!-- 9. Crosshair Placement -->
+      <article class="diag-card">
+        <div class="diag-top"><span>9. Crosshair Placement</span><em class="kpi-tag">PRE-AIM</em></div>
+        <strong id="dCrosshairPlace">—</strong>
+        <small id="dCrosshairPlaceSub">Head-plane discipline &amp; avg initial flick distance</small>
+      </article>
+
+      <!-- 10. Time to Damage (TTD) -->
+      <article class="diag-card">
+        <div class="diag-top"><span>10. Time to Damage (TTD)</span><em class="kpi-tag">TTD</em></div>
+        <strong id="dTtd">—</strong>
+        <small id="dTtdSub">First target sight / snap start → first shot</small>
+      </article>
+
+      <!-- 11. Counter-Strafing & Movement Accuracy -->
+      <article class="diag-card">
+        <div class="diag-top"><span>11. Counter-Strafe &amp; Move Acc</span><em id="dCounterTag" class="kpi-tag">GAME</em></div>
+        <strong id="dCounterStrafe">—</strong>
+        <small id="dCounterStrafeSub">Dead-stop fire rate (active for CS2/Val/Spectre)</small>
+      </article>
+
+      <!-- 12. First-Bullet Accuracy & Headshot % -->
+      <article class="diag-card">
+        <div class="diag-top"><span>12. First-Bullet Acc &amp; HS %</span><em class="kpi-tag">1ST</em></div>
+        <strong id="dFirstBullet">—</strong>
+        <small id="dFirstBulletSub">Opening shot stability + tagged headshot rate</small>
+      </article>
+
+      <!-- 13. Hip Fire Judgment -->
+      <article class="diag-card">
+        <div class="diag-top"><span>13. Hip-Fire vs ADS Judgment</span><em class="kpi-tag">ZOOM</em></div>
+        <strong id="dHipFire">—</strong>
+        <small id="dHipFireSub">Optical zoom-pulse ADS vs CQC hip-fire split</small>
+      </article>
+
+      <!-- 14. Target-on-Screen → Full ADS → On-Target Landing Accuracy & Speed -->
+      <article class="diag-card">
+        <div class="diag-top"><span>14. Target → ADS Landing &amp; Speed</span><em class="kpi-tag">ADS</em></div>
+        <strong id="dAdsCenter">—</strong>
+        <small id="dAdsCenterSub">Crosshair landing accuracy right after full ADS + acquisition ms</small>
+      </article>
+
+      <!-- 15. Sensitivity & eDPI Consistency -->
+      <article class="diag-card">
+        <div class="diag-top"><span>15. Sensitivity &amp; eDPI Fit</span><em class="kpi-tag">SENS</em></div>
+        <strong id="dSensFit">—</strong>
+        <small id="dSensFitSub">Over/underflick &amp; micro-jitter sensitivity read</small>
+      </article>
+
+      <!-- 16. Tension & Fatigue Management -->
+      <article class="diag-card">
+        <div class="diag-top"><span>16. Tension &amp; Fatigue Mgmt</span><em class="kpi-tag">DRIFT</em></div>
+        <strong id="dTensionFatigue">—</strong>
+        <small id="dTensionFatigueSub">Spray grip tremor &amp; early-vs-late match stability</small>
+      </article>
+    </div>
+  </section>
+
+  <!-- ROGERS ET AL. (2024) SCIENTIFIC RELIABILITY & MULTI-SESSION FOLD-OUT DRAWER -->
+  <section class="pro-diagnostics science-section">
+    <details id="scienceDrawer" class="science-drawer">
+      <summary class="pro-header science-summary">
+        <div class="science-summary-copy">
+          <h2>SCIENTIFIC METHODOLOGY &amp; RELIABILITY <span class="badge-tag">ROGERS ET AL. 2024 • DOI 10.3389/fspor.2024.1309991</span></h2>
+          <p class="panel-sub">Click to expand the 4 peer-reviewed shooting domains, cross-fight 95% Confidence Intervals &amp; longitudinal study log</p>
+        </div>
+        <span class="drawer-toggle-pill">
+          <span class="drawer-label-closed">EXPAND DETAILS</span>
+          <span class="drawer-label-open">HIDE DETAILS</span>
+          <span class="drawer-chevron" aria-hidden="true">▾</span>
+        </span>
+      </summary>
+
+      <div class="science-drawer-body">
+        <div class="science-toolbar">
+          <p class="panel-sub">Grounded in <em>Frontiers in Sports and Active Living</em> (2024): isolates individual shooting proficiency from team K/D &amp; W/L across 4 validated domains with Mean ± SD &amp; 95% Confidence Intervals</p>
+          <div class="science-actions">
+            <button id="saveSessionBtn" class="btn btn-sm btn-accent" type="button" disabled>Save Clip to Study Log</button>
+            <button id="exportCsvBtn" class="btn btn-sm btn-ghost" type="button">Export Study CSV</button>
+            <button id="clearSessionsBtn" class="btn btn-xs btn-ghost" type="button">Clear Log</button>
+          </div>
+        </div>
+
+        <!-- 4 Validated Shooting Domains from Rogers et al. (2024) -->
+        <div class="science-domains">
+          <article class="diag-card sci-card">
+            <div class="diag-top"><span>Micro Flicking (&lt; 4°)</span><em class="kpi-tag">ICC .949–.989</em></div>
+            <strong id="sciMicro">—</strong>
+            <small id="sciMicroSub">Small rapid target acquisitions • Lab ref: 86.4% acc, 3.68 hits/s</small>
+          </article>
+
+          <article class="diag-card sci-card">
+            <div class="diag-top"><span>Macro Flicking (≥ 6°)</span><em class="kpi-tag">ICC .958–.995</em></div>
+            <strong id="sciMacro">—</strong>
+            <small id="sciMacroSub">Wide rapid target transitions • Lab ref: 86.2% acc, 2.60 hits/s</small>
+          </article>
+
+          <article class="diag-card sci-card">
+            <div class="diag-top"><span>Strafe Tracking</span><em class="kpi-tag">ICC .972–.988</em></div>
+            <strong id="sciTrack">—</strong>
+            <small id="sciTrackSub">Sustained moving-target tracking • Lab ref: 49.5% acc, 76.8% HS</small>
+          </article>
+
+          <article class="diag-card sci-card">
+            <div class="diag-top"><span>Wall Peeking</span><em class="kpi-tag">ICC .947–.965</em></div>
+            <strong id="sciPeek">—</strong>
+            <small id="sciPeekSub">Cover movement + peek shot sync • Lab ref: 80.8% acc</small>
+          </article>
+        </div>
+
+        <!-- Cross-Fight Statistical Reliability (Mean ± SD, 95% CI, Koo & Li Band) + Multi-Clip Session Log -->
+        <div class="science-bottom">
+          <div class="panel sci-stats-panel">
+            <div class="panel-header">
+              <h3>Within-Match Cross-Fight Reliability (95% CI)</h3>
+              <span id="sciReliabilityBand" class="badge-tag">AWAITING DATA</span>
+            </div>
+            <div class="sci-metric-grid">
+              <div class="mini-stat">
+                <span>Fights Sampled (n)</span>
+                <strong id="sciFightN">—</strong>
+              </div>
+              <div class="mini-stat">
+                <span>Mean ± SD Score</span>
+                <strong id="sciMeanSd">—</strong>
+              </div>
+              <div class="mini-stat">
+                <span>95% Confidence Int.</span>
+                <strong id="sciCi95">—</strong>
+              </div>
+              <div class="mini-stat">
+                <span>Stability (1 − CV)</span>
+                <strong id="sciConsistency">—</strong>
+              </div>
+            </div>
+            <p id="sciCaveat" class="sci-caveat">
+              <strong>Methodological Transparency (Rogers et al., 2024, pp. 2 &amp; 8):</strong> In-game K/D, W/L, and rank fail to capture individual skill due to extrinsic teammate/opponent factors. Because live match footage introduces higher cognitive load than controlled aim-trainer labs, this tool separates <em>Frame-Verified</em> vs. <em>Auto-CV</em> estimates and averages across multiple gunfights and sessions to establish reliable 95% Confidence Intervals.
+            </p>
+          </div>
+
+          <div class="panel sci-log-panel">
+            <div class="panel-header">
+              <h3>Multi-Clip Longitudinal Study Log <span id="sciLogSummary" class="panel-sub">0 clips logged</span></h3>
+              <span id="sciLongCi" class="badge-tag">LONGITUDINAL 95% CI: —</span>
+            </div>
+            <div class="sci-table-wrap">
+              <table class="sci-table">
+                <thead>
+                  <tr>
+                    <th>Date</th>
+                    <th>Game</th>
+                    <th>Score</th>
+                    <th>Fights</th>
+                    <th>Micro</th>
+                    <th>Macro</th>
+                    <th>Track</th>
+                    <th>Peek</th>
+                    <th>Settle</th>
+                  </tr>
+                </thead>
+                <tbody id="sciLogBody">
+                  <tr><td colspan="9" class="sci-empty">Analyze a clip and click "Save Clip to Study Log" to build multi-session reliability statistics.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </details>
+  </section>
+
+  <footer class="site-footer">
+    <span>KRASH PROJECT // TACTICAL AIM TELEMETRY</span>
+    <span>•</span>
+    <span>Methodology primarily based on Rogers et al. (2024), <em>Front. Sports Act. Living</em> 6:1309991 (DOI: 10.3389/fspor.2024.1309991)</span>
+  </footer>
+
+  <script defer src="analyzer.js?v=bw_ads_speed3"></script>
+</body>
+</html>
