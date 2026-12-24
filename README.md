@@ -3,7 +3,7 @@
 A local-first combat-footage analysis tool for measuring individual aiming mechanics directly from recorded gameplay clips, with zero cloud uploads required. It pairs a browser computer-vision fallback with an optional Python Turbo engine (`server.py`) powered by FFmpeg decoding, vectorized NumPy 2D FFT phase-correlation optical flow, and DSP gunshot-vs-music isolation.
 
 ## Scientific Substrate (Rogers et al., 2024)
-Grounded in **Rogers, Trotter, Johnson, Desbrow & King (2024)**, *"Kovaak's aim trainer as a reliable metrics platform for assessing shooting proficiency in esports players: a pilot study"* (*Frontiers in Sports and Active Living* 6:1309991, DOI: `10.3389/fspor.2024.1309991`), which reported good-to-excellent reliability (`ICC = 0.947–0.995`) across four core shooting domains:
+Grounded in **Rogers, Trotter, Johnson, Desbrow & King (2024)**, *"KovaaK's aim trainer as a reliable metrics platform for assessing shooting proficiency in esports players: a pilot study"* (*Frontiers in Sports and Active Living* 6:1309991, DOI: `10.3389/fspor.2024.1309991`), which reported good-to-excellent reliability (`ICC = 0.947–0.995`) across four core shooting domains:
 - **Micro Flicking** (small static target acquisitions)
 - **Macro Flicking** (wide target transitions)
 - **Strafe Tracking** (sustained moving-target tracking)
@@ -17,7 +17,9 @@ Because raw K/D, W/L, and rank mix in extrinsic team factors—and live matches 
 - **HUD, Reticle & POV Isolation**: Static reticle variance masking and HUD/viewmodel masks keep overlays from pulling camera-pan estimates toward zero, while POV/portrait fingerprinting and manual `[P]` locks filter out spectating, death flashes, killcams, and menus (with per-window exclusion controls).
 - **Audio & Cut Filtering**: Bandpass crack isolation (`1.8–9.2 kHz` vs. `<320 Hz` bass), BPM beat rejection, and 1-frame teleport/cut rejection keep music drops and camera swaps from polluting shot counts, flick peaks, or recoil metrics.
 
-## Quick Start
-1. Double-click `launch.bat` (or run `python server.py`).
-2. Open `http://localhost:8765/index.html`.
-3. Load a clip (or run the synthetic demo), lock your POV with `[P]` if needed, and click **Analyze Clip**.
+## First-Time Setup (Turbo Engine)
+The Turbo backend (`server.py`) uses **Python 3**, **NumPy**, and **FFmpeg** (`ffmpeg` + `ffprobe`).
+1. Click **Code -> Download ZIP** on GitHub and **extract/unzip** the folder (do not run from inside the zip preview).
+2. Double-click **`setup_turbo.bat`** once to automatically install Python (if missing), NumPy, and FFmpeg via `winget`.
+   *(If Windows SmartScreen pops up on the `.bat` file, click **More info -> Run anyway**.)*
+3. Double-click **`launch.bat`** to start the tool at `http://localhost:8765/index.html`.
